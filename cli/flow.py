@@ -4407,12 +4407,23 @@ def is_generated_polyapi_import(import_name: str) -> bool:
 def ensure_placeholder_module(
     module_name: str,
     created_modules: dict[str, types.ModuleType],
+    shadowed_modules: dict[str, types.ModuleType] | None = None,
 ) -> types.ModuleType:
     parent: types.ModuleType | None = None
     qualified_name = ""
     for part in module_name.split("."):
         qualified_name = part if not qualified_name else f"{qualified_name}.{part}"
         module = sys.modules.get(qualified_name)
+        if (
+            module is not None
+            and shadowed_modules is not None
+            and not isinstance(module, PlaceholderModule)
+            and is_generated_polyapi_import(qualified_name)
+        ):
+            # Generated bindings can be older than the source. Hide them for
+            # this parse; the caller puts them back.
+            shadowed_modules[qualified_name] = module
+            module = None
         if module is None:
             module = PlaceholderModule(qualified_name)
             sys.modules[qualified_name] = module
@@ -4449,6 +4460,11 @@ def should_retry_function_parse(exc: BaseException) -> bool:
     if not isinstance(exc, ImportError):
         return False
 
+    # The generated bindings exist but do not have this name, for example a
+    # table added after the last generation. Parse as on a fresh clone.
+    if exc.name and is_generated_polyapi_import(exc.name):
+        return True
+
     match = _POLYAPI_IMPORT_ERROR_PATTERN.search(str(exc))
     return bool(match and match.group("name") in PARSER_STUBBED_POLYAPI_IMPORTS)
 
@@ -4470,6 +4486,7 @@ def parse_function_code_with_import_fallback(
             raise
 
         created_modules: dict[str, types.ModuleType] = {}
+        shadowed_modules: dict[str, types.ModuleType] = {}
         builtins_module: Any = builtins
         json_module: Any = json
         original_import = builtins_module.__import__
@@ -4495,7 +4512,9 @@ def parse_function_code_with_import_fallback(
             if import_name == "polyapi":
                 return polyapi_proxy
             if is_generated_polyapi_import(import_name):
-                return ensure_placeholder_module(import_name, created_modules)
+                return ensure_placeholder_module(
+                    import_name, created_modules, shadowed_modules
+                )
             return original_import(
                 import_name, globals_dict, locals_dict, fromlist, level
             )
@@ -4517,6 +4536,7 @@ def parse_function_code_with_import_fallback(
             for module_name, module in reversed(list(created_modules.items())):
                 if sys.modules.get(module_name) is module:
                     sys.modules.pop(module_name, None)
+            sys.modules.update(shadowed_modules)
 
 
 def collect_client_requirements(code: str) -> set[str]:

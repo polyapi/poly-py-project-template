@@ -25,6 +25,8 @@ list the installed skills that the root `AGENTS.md` does not mention. **1.7.1**
 moves the tests of the repository's own workflows out of `cli/tests/`, so an
 update no longer replaces them; see
 [workflow tests](../docs/UPGRADING_FLOW.md#workflow-tests-live-outside-cli).
+**1.7.2** builds a function that imports a name the generated bindings do not
+have yet, for example a new table, in the same way as on a fresh clone.
 Its version is maintained in `cli/__init__.py`, independently of the workspace and PolyAPI SDK.
 Patch releases contain fixes, minor releases add compatible features, and
 major releases introduce breaking changes. Matching language versions do not

@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import sys
+import types
 from typing import Any
 
 import pytest
@@ -1977,6 +1978,60 @@ def test_function_parse_fallback_retries_known_polyapi_import_errors(
     )
 
     assert poly_deploy.should_retry_function_parse(error)
+
+
+@pytest.mark.parametrize(
+    "namespace",
+    poly_deploy.PARSER_STUBBED_POLYAPI_IMPORTS,
+)
+@pytest.mark.parametrize("suffix", ["", ".example"])
+def test_function_parse_fallback_retries_names_missing_from_generated_bindings(
+    namespace: str,
+    suffix: str,
+) -> None:
+    # The project has generated bindings, but they do not have this name yet.
+    module = f"polyapi.{namespace}{suffix}"
+    error = ImportError(
+        f"cannot import name 'records' from '{module}' "
+        "(/tmp/polyapi/generated/__init__.py)",
+        name=module,
+        path="/tmp/polyapi/generated/__init__.py",
+    )
+
+    assert poly_deploy.should_retry_function_parse(error)
+
+
+def test_function_parse_fallback_hides_out_of_date_generated_bindings(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    # The project has generated Tabi bindings, but not the table the source uses.
+    out_of_date = types.ModuleType("polyapi.tabi")
+    monkeypatch.setitem(sys.modules, "polyapi.tabi", out_of_date)
+    calls = 0
+
+    def parse_with_table_import(
+        code: str,
+        _name: str,
+        _context: str,
+    ) -> dict[str, object]:
+        nonlocal calls
+        calls += 1
+        namespace: dict[str, object] = {}
+        exec(code, namespace)
+        assert isinstance(namespace["records"], poly_deploy.ImportStub)
+        return {"parsed": True}
+
+    monkeypatch.setattr(poly_deploy, "parse_function_code", parse_with_table_import)
+
+    parsed = poly_deploy.parse_function_code_with_import_fallback(
+        "from polyapi.tabi import records",
+        "worker",
+        "example",
+    )
+
+    assert parsed == {"parsed": True}
+    assert calls == 2
+    assert sys.modules["polyapi.tabi"] is out_of_date
 
 
 def test_function_parse_fallback_rejects_unrelated_import_error() -> None:
