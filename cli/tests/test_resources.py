@@ -2,7 +2,6 @@ import copy
 import re
 import json
 from dataclasses import replace
-from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
@@ -611,23 +610,6 @@ def test_response_error_never_exposes_provider_body(monkeypatch):
     assert "synthetic-secret" not in str(exc.value)
 
 
-def test_every_sample_function_builds_with_real_sdk_parser(
-    monkeypatch, sample_namespace
-):
-    monkeypatch.setenv("POLYAPI_NAMESPACE", sample_namespace)
-    root = Path(__file__).resolve().parents[2]
-    args = flow.CliArgs(True, False, False, False, (), None, False)
-    config = flow.build_config(root, args)
-    specs = flow.load_function_specs(config, args, flow.Logger(False))
-    assert len(specs) == 7
-    flow.validate_local_namespace(config, args, flow.Logger(False))
-    for spec in specs:
-        payload = flow.build_function_payload(spec)
-        assert payload["name"] == spec.name
-        assert payload["language"] == "python"
-        assert payload["returnType"]
-
-
 @pytest.mark.parametrize(
     "kind", ["ai-functions", "mcp-servers", "canopy", "subscriptions"]
 )
@@ -734,62 +716,6 @@ def test_duplicate_named_trigger_is_not_selected_arbitrarily():
         flow.find_existing_trigger(
             [{"id": "one", "name": "same"}, {"id": "two", "name": "same"}],
             {"name": "same"},
-        )
-
-
-def test_sample_artefacts_resolve_using_the_sample_functions(
-    settings, sample_namespace
-):
-    config, args, logger, _ = settings
-    config = replace(
-        config,
-        repo_root=Path(__file__).resolve().parents[2],
-        namespace=sample_namespace,
-        namespaces=(sample_namespace,),
-    )
-    registry = flow.FunctionRegistry()
-    for spec in flow.load_function_specs(config, args, logger):
-        registry.upsert(
-            spec.function_type,
-            {"id": spec.name, "name": spec.name, "context": spec.context},
-        )
-    for item in flow.load_artifact_files(config, args, config.variable_globs):
-        payload = flow.build_variable_payload(item.path, item.data)
-        assert payload["secrecy"] in {"NONE", "SECRET", "OBSCURED"}
-        if payload["secrecy"] == "SECRET":
-            assert payload["value"] == {}
-    webhooks = {}
-    for item in flow.load_artifact_files(config, args, config.webhook_globs):
-        payload = flow.build_webhook_payload(item.path, item.data, registry)
-        assert payload["securityFunctions"][0]["id"] == "validate_motd_payload"
-        assert payload["requirePolyApiKey"]
-        webhooks[(payload["context"], payload["name"])] = {**payload, "id": "webhook"}
-    for item in flow.load_artifact_files(config, args, config.trigger_globs):
-        spec = flow.build_trigger_spec(item.path, item.data, registry, webhooks)
-        assert spec["create_payload"]["destination"]["serverFunctionId"]
-    for item in flow.load_artifact_files(config, args, config.job_globs):
-        payload = flow.build_job_payload(item.path, item.data, registry)
-        assert not payload["enabled"]
-        assert payload["functions"][0]["eventPayload"]["mood"] == "wise"
-    for item in flow.extra_resource_files(config, args, "ai-functions"):
-        tools = [
-            {
-                "id": name,
-                "name": name,
-                "context": f"{sample_namespace}.sample_workflow",
-            }
-            for name in ("searchLocations", "getCurrentWeather")
-        ]
-        payload = flow.resolve_ai_payload(item.data, tools, [], config)
-        assert payload["enabled"]
-        assert {tool["id"] for tool in payload["toolFunctions"]} == {
-            "searchLocations",
-            "getCurrentWeather",
-        }
-        assert all(
-            argument["source"] in {"ai", "hardcoded"}
-            for tool in payload["toolFunctions"]
-            for argument in tool["argumentConfig"]
         )
 
 
@@ -942,45 +868,6 @@ def test_namespaced_job_may_reference_shared_server_function(settings):
         )
 
 
-def test_sample_webhook_keeps_its_declared_schema(settings, sample_namespace):
-    config, args, logger, _ = settings
-    config = replace(
-        config,
-        repo_root=Path(__file__).resolve().parents[2],
-        namespace=sample_namespace,
-        namespaces=(sample_namespace,),
-    )
-    registry = flow.FunctionRegistry()
-    for spec in flow.load_function_specs(config, args, logger):
-        registry.upsert(
-            spec.function_type,
-            {"id": spec.name, "name": spec.name, "context": spec.context},
-        )
-    item = flow.load_artifact_files(config, args, config.webhook_globs)[0]
-    payload = flow.build_webhook_payload(item.path, item.data, registry)
-    assert payload["eventPayloadTypeSchema"] == item.data["eventPayloadTypeSchema"]
-    flow.validate_endpoint_payload("CreateWebhookHandleDto", payload)
-    flow.validate_endpoint_payload("UpdateWebhookHandleDto", payload)
-
-
-def test_all_sample_functions_build_with_the_pinned_python_parser(
-    settings, sample_namespace
-):
-    config, args, logger, _ = settings
-    config = replace(
-        config,
-        repo_root=Path(__file__).resolve().parents[2],
-        namespace=sample_namespace,
-        namespaces=(sample_namespace,),
-    )
-    specs = flow.load_function_specs(config, args, logger)
-    assert len(specs) == 7
-    for spec in specs:
-        payload = flow.build_function_payload(spec)
-        assert payload["name"] == spec.name and payload["language"] == "python"
-        assert payload["context"] == spec.context
-
-
 @pytest.mark.parametrize("status", [403, 404, 500])
 def test_unavailable_shared_scope_is_not_confused_with_provider_failure(status):
     path = "/functions/server/tenant"
@@ -990,116 +877,6 @@ def test_unavailable_shared_scope_is_not_confused_with_provider_failure(status):
             flow.list_optional_scope_resources(client, path)
     else:
         assert flow.list_optional_scope_resources(client, path) == []
-
-
-def test_first_deployment_dry_run_resolves_local_functions_webhook_and_job(
-    settings, sample_namespace
-):
-    config, args, logger, summary = settings
-    config = replace(
-        config,
-        repo_root=Path(__file__).resolve().parents[2],
-        namespace=sample_namespace,
-        namespaces=(sample_namespace,),
-    )
-    args = replace(
-        args,
-        dry_run=True,
-        path_filters=(config.repo_root / "workflows/src/sample_workflow",),
-    )
-    registry = flow.FunctionRegistry()
-    client = FakeClient(
-        {
-            "/functions/server": [],
-            "/functions/client": [],
-            "/specs": [],
-            "/webhooks": [],
-            "/triggers": [],
-            "/jobs": [],
-        }
-    )
-    registry, changed = flow.sync_functions(
-        client=client,
-        config=config,
-        cli_args=args,
-        logger=logger,
-        summary=summary,
-        resume_state=flow.ResumeState(config.repo_root, load=False),
-    )
-    webhooks = flow.sync_webhooks(
-        client=client,
-        config=config,
-        cli_args=args,
-        logger=logger,
-        summary=summary,
-        function_registry=registry,
-        resume_state=flow.ResumeState(config.repo_root, load=False),
-    )
-    flow.sync_triggers(
-        client=client,
-        config=config,
-        cli_args=args,
-        logger=logger,
-        summary=summary,
-        function_registry=registry,
-        webhook_index=webhooks,
-        otp_manager=flow.OtpManager(False),
-        resume_state=flow.ResumeState(config.repo_root, load=False),
-    )
-    flow.sync_jobs(
-        client=client,
-        config=config,
-        cli_args=args,
-        logger=logger,
-        summary=summary,
-        function_registry=registry,
-        resume_state=flow.ResumeState(config.repo_root, load=False),
-    )
-    assert changed
-    assert summary.functions.created == 4
-    assert (
-        summary.webhooks.created == 1
-        # The webhook binds motd_server directly; only the error trigger remains.
-        and summary.triggers.created == 1
-        and summary.jobs.created == 1
-    )
-    assert not flow.summary_has_incomplete_work(summary)
-    assert not client.writes
-
-
-def test_weather_dry_run_resolves_owned_tools_without_a_secret(
-    settings, sample_namespace
-):
-    config, args, logger, summary = settings
-    config = replace(
-        config,
-        repo_root=Path(__file__).resolve().parents[2],
-        namespace=sample_namespace,
-        namespaces=(sample_namespace,),
-    )
-    args = replace(
-        args,
-        dry_run=True,
-        path_filters=(config.repo_root / "workflows/src/sample_workflow",),
-    )
-    responses = {
-        f"/functions/{kind}{suffix}": []
-        for kind in ("api", "server", "client")
-        for suffix in ("", "/tenant", "/public")
-    }
-    responses.update({"/functions/ai": [], "/variables": []})
-    responses["/functions/api"] = [
-        {
-            "id": name,
-            "context": f"{sample_namespace}.sample_workflow",
-            "name": name,
-        }
-        for name in ("searchLocations", "getCurrentWeather")
-    ]
-    client = FakeClient(responses)
-    assert flow.sync_ai_functions(client, config, args, logger, summary)
-    assert summary.ai_functions.created == 1
-    assert not client.writes
 
 
 def test_ai_dry_run_resolves_new_secret_metadata_without_creating_it(settings):

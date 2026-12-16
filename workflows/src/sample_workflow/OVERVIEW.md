@@ -87,7 +87,7 @@ execution results separately from the webhook response: a job has no HTTP caller
 
 Run the local tests from [step 1](README.md#1-confirm-setup-and-namespace) after edits. They check the runtime branches,
 including that the opaque injection reference reaches the API boundary unchanged.
-The separate [preflight tests](../../../cli/tests/test_preflight.py) also check
+The separate [deployment tests](../tests/test_project_deployment.py) also check
 native SDK payload schemas. Neither proves live secret resolution.
 
 The live test makes two HTTP calls, one per mood. If you are reusing the URL

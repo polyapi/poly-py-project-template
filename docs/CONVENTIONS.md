@@ -224,6 +224,11 @@ deliberately regenerates it. See [Flow training](../cli/README.md#openapi-traini
 
 Keep unit tests beside workflows under `tests/`. Mock generated SDK boundaries
 in tests without adding runtime compatibility shims.
+Tests of what the whole repository deploys live in `workflows/src/tests/`:
+every local input passes preflight, and every function keeps its SDK contract.
+Update them when you add, remove or change a function. `cli/tests/` holds
+Flow's own tests and `flow self-update` replaces it, so do not add or change
+tests there.
 Runtime tests use the `integration` marker and require
 `RUN_POLY_INTEGRATION=true`. Provider calls, deployments, and AI usage require
 an explicitly selected target.

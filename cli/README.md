@@ -21,8 +21,11 @@ concurrency, and Canopy public access. **1.5.1** rejects a local trigger
 sourced from a webhook bound to a server function, because the binding
 replaces that webhook's triggers. **1.6.0** adds
 [table data](#table-data). **1.7.0** makes `skills add` and `skills update`
-list the installed skills that the root `AGENTS.md` does not mention. Its version is
-maintained in `cli/__init__.py`, independently of the workspace and PolyAPI SDK.
+list the installed skills that the root `AGENTS.md` does not mention. **1.7.1**
+moves the tests of the repository's own workflows out of `cli/tests/`, so an
+update no longer replaces them; see
+[workflow tests](../docs/UPGRADING_FLOW.md#workflow-tests-live-outside-cli).
+Its version is maintained in `cli/__init__.py`, independently of the workspace and PolyAPI SDK.
 Patch releases contain fixes, minor releases add compatible features, and
 major releases introduce breaking changes. Matching language versions do not
 imply identical features; each CLI's version advances with its own releases.

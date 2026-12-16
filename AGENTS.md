@@ -37,6 +37,9 @@ artefacts; keep operator scripts outside `workflows/src/`.
   bumping for every edit. Version commands must read that single source.
 - Use Python 3.12.12, uv, Black, Flake8, and pytest.
 - Keep function code, `polyConfig`, JSON artefacts, and tests aligned.
+- Put tests of your workflows under `workflows/src/`: beside the workflow, or in
+  `workflows/src/tests/` when they cover the whole repository. Do not add or
+  change tests in `cli/tests/`; `flow self-update` replaces that folder.
 - Use the native `polyapi-python` SDK and generated calls for deployed dependencies.
   Verify signatures in the selected environment's generated SDK; do not invent
   methods, add fallback shims, or use another language's SDK.
@@ -54,7 +57,7 @@ Use Bash for documented shell commands. Run commands from the repository root:
 
 ```bash
 uv sync --locked
-uv run --locked pytest cli/tests/test_preflight.py
+uv run --locked pytest workflows/src/tests
 uv run --locked pytest workflows/src/sample_workflow/tests/test_motd.py
 make check
 ```

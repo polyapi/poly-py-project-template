@@ -7,6 +7,7 @@ environment. GitHub CLI (`gh`) is not required.
 - [Upgrading with Flow itself](#upgrading-with-flow-itself)
 - [Reviewing customizations and recovering](#reviewing-customizations-and-recovering)
 - [Webhook bindings replace triggers](#webhook-bindings-replace-triggers)
+- [Workflow tests live outside `cli/`](#workflow-tests-live-outside-cli)
 
 **Python Flow 1.2.0 adds self-update, 1.3.0 adds MCP server deployment, 1.4.0
 adds agent skills, and 1.5.0 adds PolyAPI Release 35 support.** Release 35
@@ -19,6 +20,8 @@ Flow 1.6.0 adds [table data](../cli/README.md#table-data).
 Flow 1.7.0 makes `flow skills add` and `flow skills update` list the installed
 skills that the root `AGENTS.md` does not mention, each as a line to paste into
 it; see [agent skills](../cli/README.md#agent-skills). Flow never edits that file.
+Flow 1.7.1 moves the tests of your own workflows out of `cli/tests/`; move yours
+before you update, as [workflow tests](#workflow-tests-live-outside-cli) describes.
 Flow's version is maintained in
 `cli/__init__.py`, separately from the workspace and PolyAPI SDK. Patch releases
 contain fixes, minor releases add compatible features, and major releases
@@ -149,3 +152,32 @@ If the preview lists other orphans you want to keep, do not apply it. Delete
 just the old trigger in Canopy instead. Until it is removed, the stale trigger
 is inert while the binding exists, but it would run again if the binding were
 later set to `null`.
+
+## Workflow tests live outside `cli/`
+
+From Flow 1.7.1, `cli/tests/` holds only Flow's own tests. The tests of what
+your repository deploys are in two places that `flow self-update` never
+changes:
+
+- `workflows/src/tests/test_project_deployment.py` checks every workflow: all
+  local inputs pass preflight, and every function keeps its SDK contract.
+- `workflows/src/sample_workflow/tests/test_sample_deployment.py` checks the
+  sample workflow. Remove it with the sample.
+
+A project created before this release changed `cli/tests/test_preflight.py`
+and `cli/tests/test_resources.py` to describe its own workflows. The update
+replaces both files with Flow's versions, so move your tests first:
+
+1. Before the update, create `workflows/src/tests/test_project_deployment.py`.
+   Move into it each test that reads your own workflows. These are the tests
+   that use the namespace fixture from the root `conftest.py`, or that build
+   their configuration from the repository root.
+2. In the moved tests, change `Path(__file__).resolve().parents[2]` to
+   `parents[3]`, because the file is one folder deeper.
+3. Run `flow self-update`, then `make check`.
+
+If you updated first, your previous files are in the backup under
+`.flow/updates/<backup-id>/previous/tests/`.
+
+After this, do not add or change tests in `cli/tests/`. The next update
+replaces any change there.

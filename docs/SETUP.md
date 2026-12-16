@@ -454,6 +454,7 @@ make check
 make format
 uv run --locked pytest cli/tests
 uv run --locked pytest kickstart/tests
+uv run --locked pytest workflows/src/tests
 uv run --locked pytest workflows/src/sample_workflow/tests/test_motd.py
 ```
 
