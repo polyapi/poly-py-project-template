@@ -27,6 +27,8 @@ update no longer replaces them; see
 [workflow tests](../docs/UPGRADING_FLOW.md#workflow-tests-live-outside-cli).
 **1.7.2** builds a function that imports a name the generated bindings do not
 have yet, for example a new table, in the same way as on a fresh clone.
+**1.7.3** makes Flow's own tests ignore the SDK bindings that the project
+generated, so `flow self-update` can complete in a project that has them.
 Its version is maintained in `cli/__init__.py`, independently of the workspace and PolyAPI SDK.
 Patch releases contain fixes, minor releases add compatible features, and
 major releases introduce breaking changes. Matching language versions do not
