@@ -7,6 +7,10 @@ skill are recorded in `.agents/flow-skills.json`. The digests separate
 unmodified Flow-installed folders, which are refreshed, from local edits and
 folders Flow did not install, which are replaced only after confirmation.
 
+Each run ends by listing the skills that the project's root AGENTS.md does not
+mention, so a newly added skill is not left without an entry point. That file
+is only read.
+
 The setups, lock format and digest match the TypeScript Flow CLI, so either
 CLI reads the record the other wrote.
 """
@@ -38,6 +42,9 @@ SKILLS_SOURCE = "https://github.com/polyapi/poly-skills"
 SKILLS_REF = "main"
 SKILLS_DIRECTORY = ".agents/skills"
 SKILLS_LOCK_FILE = ".agents/flow-skills.json"
+# The project's root instructions, which tell agents when to load a skill.
+# Flow reads this file to report skills it does not mention; it never edits it.
+AGENTS_FILE = "AGENTS.md"
 LOCK_VERSION = 1
 
 
@@ -73,6 +80,9 @@ MAX_ARCHIVE_BYTES = 64 * 1024 * 1024
 REF = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]*$")
 SKILL_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 DIGEST = re.compile(r"^[0-9a-f]{64}$")
+# YAML block text: `description: >` or `description: |`, with optional modifiers.
+BLOCK_SCALAR = re.compile(r"^[>|][+\-0-9]{0,2}$")
+CONTROL_CHARACTERS = re.compile(r"[\x00-\x1f\x7f]+")
 PROTECTED_SUFFIX = re.compile(
     r"(^\.env($|\.)|\.env($|\.)|\.(key|pem|p12|pfx|crt)$)", re.I
 )
@@ -312,7 +322,11 @@ Options:
 
 Local edits are kept until poly-skills changes that skill. Delete a skill
 folder and run update to reinstall it. Skills that leave a setup are reported
-and left in place. No PolyAPI connection or environment file is used."""
+and left in place. No PolyAPI connection or environment file is used.
+
+Both commands end by listing the skills that the root {AGENTS_FILE} does not
+mention, each as a line to paste into it. A skill counts as mentioned when the
+file names its folder, {SKILLS_DIRECTORY}/<skill>. Flow never edits {AGENTS_FILE}."""
 
 
 def protected_name(name: str) -> bool:
@@ -875,6 +889,90 @@ def describe(item: PlannedSkill) -> str:
     }[item.kind]
 
 
+def skill_description(skill: UpstreamSkill) -> str:
+    """The `description` from the skill's SKILL.md front matter, on one line."""
+    entry = next((file for file in skill.files if file.path == "SKILL.md"), None)
+    if entry is None:
+        return ""
+    lines = entry.content.decode("utf-8", "replace").splitlines()
+    if not lines or lines[0].rstrip() != "---":
+        return ""
+    parts: list[str] | None = None
+    for line in lines[1:]:
+        if line.rstrip() == "---":
+            break
+        if parts is None:
+            if line.startswith("description:"):
+                parts = [line[len("description:") :].strip()]
+        elif line[:1] in (" ", "\t") or not line.strip():
+            # Indented lines continue the value, as plain or block text.
+            parts.append(line.strip())
+        else:
+            break
+    if parts is None:
+        return ""
+    if BLOCK_SCALAR.match(parts[0]):
+        parts = parts[1:]
+    text = " ".join(part for part in parts if part)
+    if len(text) >= 2 and text[0] == text[-1] and text[0] in "'\"":
+        text = (
+            text[1:-1].replace("''", "'")
+            if text[0] == "'"
+            else text[1:-1].replace('\\"', '"')
+        )
+    # One printable line: the text is shown in a terminal and pasted into a file.
+    return " ".join(CONTROL_CHARACTERS.sub(" ", text).split())
+
+
+def unrouted_skills(
+    project_root: Path, desired: tuple[UpstreamSkill, ...]
+) -> list[UpstreamSkill] | None:
+    """Skills whose folder the root AGENTS.md never names.
+
+    A skill counts as mentioned when the file refers to `skills/<name>`, as in
+    `.agents/skills/<name>/SKILL.md`. Returns None when there is no readable
+    AGENTS.md. The file is only read.
+    """
+    try:
+        text = (project_root / AGENTS_FILE).read_text(
+            encoding="utf-8", errors="replace"
+        )
+    except OSError:
+        return None
+    return [
+        skill
+        for skill in desired
+        # A longer name that starts the same way is another skill.
+        if not re.search(
+            rf"skills/{re.escape(skill.name)}(?![A-Za-z0-9_-]|\.[A-Za-z0-9_-])",
+            text,
+        )
+    ]
+
+
+def report_unrouted_skills(
+    runtime: SkillsRuntime, desired: tuple[UpstreamSkill, ...]
+) -> None:
+    """List the skills AGENTS.md does not mention, each as a line to paste."""
+    unrouted = unrouted_skills(runtime.project_root, desired)
+    if unrouted is None:
+        runtime.print(
+            f"No readable {AGENTS_FILE} in the project root, so skill entry "
+            "points were not checked."
+        )
+        return
+    if not unrouted:
+        return
+    runtime.print(
+        f"{AGENTS_FILE} has no entry point for {len(unrouted)} skill(s). Add a "
+        "line for each, so agents know when to load it:"
+    )
+    for skill in unrouted:
+        entry = f"- `{SKILLS_DIRECTORY}/{skill.name}/SKILL.md`"
+        description = skill_description(skill)
+        runtime.print(f"{entry}: {description}" if description else entry)
+
+
 def run_skills(args: SkillsArgs, runtime: SkillsRuntime) -> None:
     if args.command == "help":
         runtime.print(skills_help())
@@ -925,6 +1023,7 @@ def run_skills(args: SkillsArgs, runtime: SkillsRuntime) -> None:
 
     if args.dry_run:
         runtime.print("Dry run: no files were changed.")
+        report_unrouted_skills(runtime, desired)
         return
 
     conflicts = [item for item in plan.skills if item.kind in CONFLICTS]
@@ -977,6 +1076,7 @@ def run_skills(args: SkillsArgs, runtime: SkillsRuntime) -> None:
             f"Recorded {labels} in {SKILLS_LOCK_FILE}. Commit it with "
             f"{SKILLS_DIRECTORY}/, and run flow skills update to refresh the skills."
         )
+    report_unrouted_skills(runtime, desired)
 
 
 def main(argv: list[str] | None = None, project_root: Path | None = None) -> int:

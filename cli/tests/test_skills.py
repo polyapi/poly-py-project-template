@@ -532,6 +532,79 @@ def test_dry_run_prints_the_plan_without_changing_files(upstream, project):
     assert not (project / SKILLS_LOCK_FILE).exists()
 
 
+def test_lists_the_skills_the_root_agents_file_does_not_mention(upstream, project):
+    agents = (
+        "# AGENTS.md\n\n"
+        "- Use `.agents/skills/polyapi-sdk/SKILL.md` before writing code.\n"
+        "- Clean code lives in .agents/skills/clean-code.\n"
+        # A longer name and a bare name are not references to these skills.
+        "- See .agents/skills/polyapi-constructs-extra/ and markdownlint-compliance.\n"
+    )
+    (project / "AGENTS.md").write_text(agents, encoding="utf-8")
+
+    for command in (("add", "python", "--dry-run"), ("add", "python"), ("update",)):
+        run = Run(project)
+        run_skills(args(upstream, *command), run.runtime)
+        assert run.output[-3:] == [
+            "AGENTS.md has no entry point for 2 skill(s). Add a line for each, "
+            "so agents know when to load it:",
+            "- `.agents/skills/markdownlint-compliance/SKILL.md`: "
+            "Use for markdownlint-compliance.",
+            "- `.agents/skills/polyapi-constructs/SKILL.md`: "
+            "Use for polyapi-constructs.",
+        ]
+    assert read(project, "AGENTS.md") == agents
+
+    pasted = "".join(f"{line}\n" for line in run.output[-2:])
+    (project / "AGENTS.md").write_text(agents + pasted, encoding="utf-8")
+    run = Run(project)
+    run_skills(args(upstream, "update"), run.runtime)
+    assert "AGENTS.md" not in run.text
+
+
+def test_entry_points_use_the_description_however_it_is_written(upstream, project):
+    def described(name: str, description: str) -> str:
+        return f"---\nname: {name}\ndescription: {description}\n---\n\n# {name}\n"
+
+    upstream.commit(
+        {
+            "general/skills/clean-code/SKILL.md": described(
+                "clean-code", ">\n  Use BEFORE writing code,\n  and when reviewing it."
+            ),
+            "general/skills/markdownlint-compliance/SKILL.md": described(
+                "markdownlint-compliance", "Writes Markdown. Use when\n  editing docs."
+            ),
+            "polyapi-common/skills/polyapi-constructs/SKILL.md": described(
+                "polyapi-constructs", '"Use when choosing: a \\"construct\\"."'
+            ),
+            "polyapi-python/skills/polyapi-sdk/SKILL.md": "# No front matter\n",
+        }
+    )
+    (project / "AGENTS.md").write_text("# AGENTS.md\n", encoding="utf-8")
+
+    run = Run(project)
+    run_skills(args(upstream, "add", "python"), run.runtime)
+
+    assert run.output[-4:] == [
+        "- `.agents/skills/clean-code/SKILL.md`: "
+        "Use BEFORE writing code, and when reviewing it.",
+        "- `.agents/skills/markdownlint-compliance/SKILL.md`: "
+        "Writes Markdown. Use when editing docs.",
+        '- `.agents/skills/polyapi-constructs/SKILL.md`: Use when choosing: a "construct".',
+        "- `.agents/skills/polyapi-sdk/SKILL.md`",
+    ]
+
+
+def test_entry_points_are_not_checked_without_a_root_agents_file(upstream, project):
+    run = Run(project)
+    run_skills(args(upstream, "add", "python"), run.runtime)
+    assert run.output[-1] == (
+        "No readable AGENTS.md in the project root, so skill entry points "
+        "were not checked."
+    )
+    assert not (project / "AGENTS.md").exists()
+
+
 def test_fetch_refuses_links_protected_files_and_missing_packs(tmp_path):
     linked = Upstream(tmp_path / "linked")
     (linked.root / "general/skills/clean-code/linked.md").symlink_to(

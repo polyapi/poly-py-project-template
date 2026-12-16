@@ -108,6 +108,26 @@ references when refreshing reviewed updates.
 refreshes it. Flow asks before replacing folders it did not install, including
 these bundled copies. See [agent skills](cli/README.md#agent-skills).
 
+The complete setup also installs these skills. Once they are installed, load a
+skill before the work it covers:
+
+| Work | Installed skill |
+| --- | --- |
+| Choosing the function layout for new or changed server functions, jobs, webhooks, triggers, or subscriptions, and again before reporting the work complete, when it writes `docs/reports/<timestamp>-performance-review.md` | `.agents/skills/polyapi-performance/SKILL.md` |
+| Training API Functions from OpenAPI or Swagger, or diagnosing missing trained SDK paths | `.agents/skills/api-function-training/SKILL.md` |
+| Choosing between schemas, webhooks, triggers, functions, jobs, vari, tabi, and Canopy | `.agents/skills/polyapi-constructs/SKILL.md` |
+| Planning or reviewing changes to workflow architecture, SDK wiring, security boundaries, or deployment readiness | `.agents/skills/polyapi-implementation-principles/SKILL.md` |
+| Designing, querying, or maintaining Tabi tables and their retention | `.agents/skills/tabi/SKILL.md` |
+| Writing or reviewing Canopy Application JSON, or debugging its validation errors | `.agents/skills/canopy-ui/SKILL.md` |
+| Designing or changing AI Functions and their Flow artefacts | `.agents/skills/ai-functions/SKILL.md` |
+| Exposing functions as MCP tools, or changing Flow MCP server artefacts | `.agents/skills/mcp-servers/SKILL.md` |
+| The user provides an architecture image, screenshot, or design diagram | `.agents/skills/design-analysis/SKILL.md` |
+| Writing or editing Markdown | `.agents/skills/markdownlint-compliance/SKILL.md` |
+| General readability, naming, function structure, and refactoring | `.agents/skills/clean-code/SKILL.md` |
+
+`flow skills add` and `flow skills update` end by listing installed skills that
+this file does not mention, each as a line to paste here.
+
 Keep this template's paths, SDK pin, commands, and deployment safeguards in this
 file and [CONVENTIONS.md](docs/CONVENTIONS.md). Check shared guidance against the
 current implementation before applying an update.

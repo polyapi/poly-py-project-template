@@ -16,6 +16,9 @@ review the dependency change and run `uv sync --locked` after the update.
 Flow 1.5.1 rejects a local trigger sourced from a webhook that has a
 `serverFunction` binding; see [webhook bindings](#webhook-bindings-replace-triggers).
 Flow 1.6.0 adds [table data](../cli/README.md#table-data).
+Flow 1.7.0 makes `flow skills add` and `flow skills update` list the installed
+skills that the root `AGENTS.md` does not mention, each as a line to paste into
+it; see [agent skills](../cli/README.md#agent-skills). Flow never edits that file.
 Flow's version is maintained in
 `cli/__init__.py`, separately from the workspace and PolyAPI SDK. Patch releases
 contain fixes, minor releases add compatible features, and major releases
