@@ -116,7 +116,7 @@ skill before the work it covers:
 
 | Work | Installed skill |
 | --- | --- |
-| Choosing the function layout for new or changed server functions, jobs, webhooks, triggers, or subscriptions, and again before reporting the work complete, when it writes `docs/reports/<timestamp>-performance-review.md` | `.agents/skills/polyapi-performance/SKILL.md` |
+| Choosing the function layout for new or changed server functions, jobs, webhooks, triggers, or subscriptions, and again after each change, before reporting the work complete. It checks the workflow that changed, end to end, and gives its findings in the reply. It writes `docs/reports/<timestamp>-performance-review.md` only when the user asks for it | `.agents/skills/polyapi-performance/SKILL.md` |
 | Training API Functions from OpenAPI or Swagger, or diagnosing missing trained SDK paths | `.agents/skills/api-function-training/SKILL.md` |
 | Choosing between schemas, webhooks, triggers, functions, jobs, vari, tabi, and Canopy | `.agents/skills/polyapi-constructs/SKILL.md` |
 | Planning or reviewing changes to workflow architecture, SDK wiring, security boundaries, or deployment readiness | `.agents/skills/polyapi-implementation-principles/SKILL.md` |
