@@ -1023,6 +1023,7 @@ class FunctionSpec:
     execution_api_key: str | None = None
     line_number: int | None = None
     server_side_async: bool | None = None
+    cache_poly_library: bool | None = None
     container_concurrency: int | None = None
     container_concurrency_explicit: bool = False
 
@@ -3812,6 +3813,7 @@ def load_function_specs_from_manifest(path: Path) -> list[FunctionSpec]:
                     function_type,
                     path,
                     async_key="serverSideAsync",
+                    cache_key="cachePolyLibrary",
                     concurrency_key="containerConcurrency",
                 ),
             )
@@ -4014,6 +4016,7 @@ def load_function_specs_from_python(
                 function_type,
                 path,
                 async_key="server_side_async",
+                cache_key="cache_poly_library",
                 concurrency_key="container_concurrency",
             ),
         )
@@ -4026,9 +4029,10 @@ def server_function_runtime_settings(
     path: Path,
     *,
     async_key: str,
+    cache_key: str,
     concurrency_key: str,
 ) -> dict[str, Any]:
-    """Validate and return Run in Background and container concurrency settings."""
+    """Validate and return the server-function settings declared in polyConfig."""
     settings: dict[str, Any] = {}
     if async_key in config:
         value = config[async_key]
@@ -4037,6 +4041,13 @@ def server_function_runtime_settings(
         if not isinstance(value, bool):
             raise DeployError(f"{async_key} must be true or false: {path}")
         settings["server_side_async"] = value
+    if cache_key in config:
+        value = config[cache_key]
+        if function_type != "server":
+            raise DeployError(f"{cache_key} applies only to server functions: {path}")
+        if not isinstance(value, bool):
+            raise DeployError(f"{cache_key} must be true or false: {path}")
+        settings["cache_poly_library"] = value
     if concurrency_key in config:
         value = config[concurrency_key]
         if function_type != "server":
@@ -4101,6 +4112,7 @@ def parse_function_spec_from_shell_line(
     generate_contexts: tuple[str, ...] = ()
     visibility: str | None = None
     execution_api_key: str | None = None
+    cache_poly_library: bool | None = None
 
     index = 7
     while index < len(tokens):
@@ -4133,6 +4145,13 @@ def parse_function_spec_from_shell_line(
             visibility = value.upper()
         elif token == "--execution-api-key":
             execution_api_key = value
+        elif token == "--cache-poly-library":
+            normalized = (value or "true").lower()
+            if normalized not in ("true", "false"):
+                raise DeployError(
+                    f"--cache-poly-library must be true or false in {script_path}:{line_number}"
+                )
+            cache_poly_library = normalized == "true"
         index += 1
 
     if not context:
@@ -4142,6 +4161,10 @@ def parse_function_spec_from_shell_line(
     if function_type is None:
         raise DeployError(
             f"Missing --client/--server for function command in {script_path}:{line_number}"
+        )
+    if cache_poly_library and function_type != "server":
+        raise DeployError(
+            f"--cache-poly-library applies only to server functions: {script_path}:{line_number}"
         )
     if not source_path.exists():
         raise DeployError(
@@ -4160,6 +4183,7 @@ def parse_function_spec_from_shell_line(
         logs_enabled=logs_enabled,
         generate_contexts=generate_contexts,
         execution_api_key=execution_api_key,
+        cache_poly_library=cache_poly_library,
         line_number=line_number,
     )
 
@@ -4619,6 +4643,9 @@ def build_function_payload(
 
     if spec.server_side_async is not None and spec.function_type == "server":
         payload["serverSideAsync"] = spec.server_side_async
+
+    if spec.cache_poly_library is not None and spec.function_type == "server":
+        payload["cachePolyLibrary"] = spec.cache_poly_library
 
     if spec.execution_api_key and spec.function_type == "server":
         payload["executionApiKey"] = spec.execution_api_key

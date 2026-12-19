@@ -29,6 +29,8 @@ update no longer replaces them; see
 have yet, for example a new table, in the same way as on a fresh clone.
 **1.7.3** makes Flow's own tests ignore the SDK bindings that the project
 generated, so `flow self-update` can complete in a project that has them.
+**1.8.0** adds `cache_poly_library` to server-function
+[settings](#server-function-settings).
 Its version is maintained in `cli/__init__.py`, independently of the workspace and PolyAPI SDK.
 Patch releases contain fixes, minor releases add compatible features, and
 major releases introduce breaking changes. Matching language versions do not
@@ -562,6 +564,28 @@ already stores it, because a code deployment currently drops the override at
 the runtime level.
 `--force` redeploys the code. `push-dynamic` plans settings-only changes the same
 way, without rebuilding consumers.
+
+### Cache the Poly library
+
+```python
+polyConfig: PolyServerFunction = {
+    "name": "process_order",
+    "context": "example.orders",
+    "cache_poly_library": True,
+}
+```
+
+By default every container start builds the Poly library again. With
+`cache_poly_library` on, it is built once per deploy and reused, so replicas
+added under load start quickly. Use it for always-on functions. Function
+manifests use `cachePolyLibrary`.
+
+- **Set it to `False` to turn it off.** Removing the key sends nothing, and the
+  function keeps the value it already has.
+- Changing it is a code change: the next push redeploys the function.
+- A running function keeps the library built for its deploy. `push-dynamic`
+  redeploys every server function that uses a changed client function. A plain
+  `push` of a client function does not, so redeploy those functions yourself.
 
 ## Jobs
 
