@@ -7774,7 +7774,10 @@ def test_cache_poly_library_reaches_payload_and_comparison(
 
 @pytest.mark.parametrize(
     "config, function_type",
-    [({"cache_poly_library": "false"}, "server"), ({"cache_poly_library": True}, "client")],
+    [
+        ({"cache_poly_library": "false"}, "server"),
+        ({"cache_poly_library": True}, "client"),
+    ],
 )
 def test_cache_poly_library_rejects_invalid_config(
     tmp_path: Path, config: dict, function_type: str
@@ -7792,7 +7795,11 @@ def test_cache_poly_library_rejects_invalid_config(
 
 @pytest.mark.parametrize(
     "flag, expected",
-    [("", None), (" --cache-poly-library", True), (" --cache-poly-library=false", False)],
+    [
+        ("", None),
+        (" --cache-poly-library", True),
+        (" --cache-poly-library=false", False),
+    ],
 )
 def test_cache_poly_library_shell_flag(
     tmp_path: Path, flag: str, expected: bool | None
