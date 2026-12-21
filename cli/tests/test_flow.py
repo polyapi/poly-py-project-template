@@ -7728,3 +7728,88 @@ def test_vari_dynamic_context_guards_follow_lexical_bindings(reader):
         poly_deploy.infer_generate_contexts(
             "from polyapi import vari\n" + sources[reader], ("example.excluded",)
         )
+
+
+@pytest.mark.parametrize("value", [True, False, None])
+def test_cache_poly_library_reaches_payload_and_comparison(
+    tmp_path: Path, value: bool | None
+) -> None:
+    source = tmp_path / "worker.py"
+    setting = "" if value is None else f', "cache_poly_library": {value}'
+    source.write_text(
+        "from polyapi.typedefs import PolyServerFunction\n"
+        'polyConfig: PolyServerFunction = {"name": "worker", "context": "example"'
+        + setting
+        + "}\n"
+        "def worker() -> bool:\n    return True\n",
+        encoding="utf-8",
+    )
+    settings = poly_deploy.server_function_runtime_settings(
+        {} if value is None else {"cache_poly_library": value},
+        "server",
+        source,
+        async_key="server_side_async",
+        cache_key="cache_poly_library",
+        concurrency_key="container_concurrency",
+    )
+    spec = poly_deploy.FunctionSpec(
+        name="worker",
+        context="example",
+        function_type="server",
+        source_path=source,
+        discovery_path=source,
+        **settings,
+    )
+
+    payload = poly_deploy.build_function_payload(spec, {})
+
+    assert payload.get("cachePolyLibrary") is value
+    if value is not None:
+        local, remote = poly_deploy.normalize_function_subset(
+            payload, {**payload, "cachePolyLibrary": not value}
+        )
+        assert local != remote
+        assert poly_deploy.settings_only_function_change(local, remote) is None
+
+
+@pytest.mark.parametrize(
+    "config, function_type",
+    [
+        ({"cache_poly_library": "false"}, "server"),
+        ({"cache_poly_library": True}, "client"),
+    ],
+)
+def test_cache_poly_library_rejects_invalid_config(
+    tmp_path: Path, config: dict, function_type: str
+) -> None:
+    with pytest.raises(poly_deploy.DeployError, match="cache_poly_library"):
+        poly_deploy.server_function_runtime_settings(
+            config,
+            function_type,
+            tmp_path / "worker.py",
+            async_key="server_side_async",
+            cache_key="cache_poly_library",
+            concurrency_key="container_concurrency",
+        )
+
+
+@pytest.mark.parametrize(
+    "flag, expected",
+    [
+        ("", None),
+        (" --cache-poly-library", True),
+        (" --cache-poly-library=false", False),
+    ],
+)
+def test_cache_poly_library_shell_flag(
+    tmp_path: Path, flag: str, expected: bool | None
+) -> None:
+    (tmp_path / "worker.py").write_text("def worker():\n    pass\n", encoding="utf-8")
+    spec = poly_deploy.parse_function_spec_from_shell_line(
+        tmp_path / "deployment.sh",
+        "python -m polyapi function add worker worker.py --context example --server"
+        + flag,
+        1,
+    )
+    assert spec is not None
+    assert spec.cache_poly_library is expected

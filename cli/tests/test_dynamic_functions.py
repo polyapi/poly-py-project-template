@@ -4173,3 +4173,26 @@ def test_code_comparison_ignores_only_poly_config_runtime_settings():
     assert strip(base) != strip(renamed)
     assert strip(base.replace("return True", "return False")) != strip(with_settings)
     assert strip("def broken(:\n") == "def broken(:\n"
+
+
+def test_dynamic_redeploys_unchanged_cache_poly_library_consumer(project):
+    config, args, logger, client, state, files = project
+    worker = files["worker"]
+    worker.write_text(
+        worker.read_text().replace(
+            '"context": "example"}', '"context": "example", "cache_poly_library": True}'
+        )
+    )
+    specs = flow.load_function_specs(config, args, logger)
+    contexts = flow.build_local_func_context(specs)
+    spec = next(item for item in specs if item.name == "worker")
+    # already deployed exactly as it is locally; only the helper it uses changed
+    client.functions["example.worker"] = (
+        "server",
+        flow.build_function_payload(spec, contexts),
+    )
+    prepared = plan(project)
+    assert "example.worker" not in prepared.seeds
+    execute(project, prepared)
+    assert "example.worker" in client.writes
+    assert client.functions["example.worker"][1]["cachePolyLibrary"] is True
